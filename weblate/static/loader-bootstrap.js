@@ -3275,24 +3275,46 @@ onReady(() => {
   /* WebAuthn registration completion */
   document.addEventListener("otp_webauthn.register_complete", (event) => {
     const id = event.detail.id;
+    if (!/^\d+$/.test(String(id))) {
+      return;
+    }
     const deviceInput = document.querySelector(
       "input[name=passkey-device-name]",
     );
-    const _csrfToken = document.querySelector(
-      "input[name=csrfmiddlewaretoken]",
+    const action = new URL(
+      deviceInput.getAttribute("data-href").replace("000000", String(id)),
+      document.baseURI,
     );
-
-    const action = deviceInput.getAttribute("data-href").replace("000000", id);
-
+    if (action.origin !== window.location.origin) {
+      return;
+    }
     const form = document.getElementById("link-post");
-
-    form.setAttribute("action", action);
-    const elm = document.createElement("input");
-    elm.setAttribute("type", "hidden");
-    elm.setAttribute("name", "name");
-    elm.setAttribute("value", deviceInput.value);
-    form.appendChild(elm);
-    form.submit();
+    const csrfInput = form?.querySelector("input[name=csrfmiddlewaretoken]");
+    if (!csrfInput) {
+      return;
+    }
+    const body = new URLSearchParams({
+      name: deviceInput.value,
+      csrfmiddlewaretoken: csrfInput.value,
+    });
+    fetch(action, {
+      method: "POST",
+      headers: {
+        "X-Requested-With": "XMLHttpRequest",
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body,
+    }).then((response) => {
+      if (!response.ok) {
+        return;
+      }
+      const redirect = new URL(response.url, document.baseURI);
+      if (redirect.origin === window.location.origin) {
+        window.location.assign(
+          `${redirect.pathname}${redirect.search}${redirect.hash}`,
+        );
+      }
+    });
   });
 
   /* Allow styling of auth icons that we ship */
